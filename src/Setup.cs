@@ -12,8 +12,9 @@ using System.Web.Script.Serialization;
 static class FfmpegSetup
 {
     // Release builds of gyan.dev, the ones linked from ffmpeg.org for Windows. They are taken from the author's GitHub
-    // mirror: its interface names the current version and gives the checksum of each file, and it serves programs.
-    const string Releases = "https://api.github.com/repos/GyanD/codexffmpeg/releases/latest";
+    // mirror: its interface gives the checksum of each file, and it serves programs. The version is fixed to one this
+    // program was tested with, because new ffmpeg versions change options (9.1 dropped the input -thread_queue_size).
+    const string Releases = "https://api.github.com/repos/GyanD/codexffmpeg/releases/tags/9.1";
     public const string Site = "https://www.gyan.dev/ffmpeg/builds/";
     // -1 while idle, otherwise the downloaded part in percent; 100 while the archive is checked and unpacked.
     static volatile int percent = -1;

@@ -190,6 +190,25 @@ sealed class Pipeline : IDisposable
         }
     }
 
+    // ffmpeg 9.1 dropped the input form of -thread_queue_size and refuses to start when it is given. Probed once per file.
+    static string probedFile; static bool inputQueues;
+    static bool InputQueues()
+    {
+        var file = new FileInfo(Ffmpeg); string key = file.FullName + "|" + (file.Exists ? file.Length + "|" + file.LastWriteTimeUtc.Ticks : "");
+        lock (typeof(Pipeline))
+        {
+            if (key == probedFile) return inputQueues;
+            try
+            {
+                using (var p = Process.Start(new ProcessStartInfo(file.FullName, "-hide_banner -v quiet -thread_queue_size 8 -f lavfi -i nullsrc=s=16x16:d=0.1 -f null -") { UseShellExecute = false, CreateNoWindow = true }))
+                    if (p.WaitForExit(5000)) inputQueues = p.ExitCode == 0; else { try { p.Kill(); } catch { } inputQueues = false; }
+            }
+            catch { inputQueues = false; }
+            probedFile = key; Log.Write("ffmpeg input queue sizes: {0}", inputQueues ? "accepted" : "left out");
+            return inputQueues;
+        }
+    }
+
     string Arguments(string pipeName)
     {
         var s = Settings.Current; var f = Format; bool sd = f.Height < 720;
@@ -225,8 +244,9 @@ sealed class Pipeline : IDisposable
             f.Container == "mkv" ? "-f matroska -live 1 -cluster_time_limit 100 -flush_packets 1" :
             f.Container == "ps" ? "-f vob -muxrate " + (f.Kbit + 1500) * 1000 + " -flush_packets 1" :
             "-f mpegts -mpegts_flags +pat_pmt_at_frames -muxdelay 0 -muxpreload 0 -flush_packets 1";
-        return "-hide_banner -loglevel warning -nostats -progress pipe:2 -stats_period 1 -thread_queue_size 64 " + input +
-            " -thread_queue_size 1024 -f f32le -ar " + audio.Rate + " -ac " + audio.Channels + " -i \\\\.\\pipe\\" + pipeName +
+        bool queues = InputQueues();
+        return "-hide_banner -loglevel warning -nostats -progress pipe:2 -stats_period 1 " + (queues ? "-thread_queue_size 64 " : "") + input +
+            (queues ? " -thread_queue_size 1024" : "") + " -f f32le -ar " + audio.Rate + " -ac " + audio.Channels + " -i \\\\.\\pipe\\" + pipeName +
             " -map 0:v -map 1:a -vf " + filters + " -fps_mode cfr -r " + f.Fps + " " + Encoders.Arguments(EncoderId, f) +
             " -color_primaries " + matrix + " -color_trc " + matrix + " -colorspace " + matrix + " -color_range tv " + sound + " -ac 2 -ar 48000 " + container + " pipe:1";
     }

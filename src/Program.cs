@@ -5,12 +5,12 @@ using System.Threading;
 using System.Windows;
 
 [assembly: AssemblyTitle("SofaScreen")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 static class Program
 {
-    public const string Version = "1.0";
+    public const string Version = "1.0.1";
     public const string Site = "https://github.com/Fenderenko/SofaScreen";
     const string StopEvent = @"Local\TVCast.Stop", ShowEvent = @"Local\TVCast.Show", ConnectEvent = @"Local\TVCast.Connect", RunMutex = @"Local\TVCast.Session";
 
