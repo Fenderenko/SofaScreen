@@ -27,6 +27,8 @@ public sealed class TvProfile
     public string VideoCodec = "auto", AudioCodec = "auto", Variant = "auto", Length = "auto";
     public string Delay = "normal";
     public int DelayMs = 2000, StartBufferMs = 300, AudioOffsetMs = -150;
+    // Profile the quality and delay were taken from; "" once a value has been changed by hand.
+    public string PresetId = "";
 
     // Learned: the combination that worked, whether the user confirmed picture and sound, and a bitrate the network could not exceed.
     public string GoodVariant = "", GoodLength = "";
@@ -43,7 +45,9 @@ public sealed class TvProfile
     public void CopyChoices(TvProfile from)
     {
         Quality = from.Quality; Height = from.Height; Fps = from.Fps; Kbit = from.Kbit; SteadyRate = from.SteadyRate; AudioCodec = from.AudioCodec;
-        Delay = from.Delay; DelayMs = from.DelayMs; StartBufferMs = from.StartBufferMs; AudioOffsetMs = from.AudioOffsetMs;
+        Delay = from.Delay; DelayMs = from.DelayMs; StartBufferMs = from.StartBufferMs; AudioOffsetMs = from.AudioOffsetMs; PresetId = from.PresetId;
+        // The template is a DLNA profile; Google Cast and browsers take at most their own cap.
+        if (Kind != "dlna" && Quality == "custom") Kbit = Math.Min(Kbit, Presets.OtherKbit);
     }
 
     public int TargetDelayMs { get { return Delay == "low" ? 1000 : Delay == "normal" ? 2000 : Delay == "film" ? 4000 : Math.Max(400, DelayMs); } }
@@ -57,6 +61,8 @@ public sealed class AppSettings
     public TvProfile NewTv = new TvProfile();
     public string LastTv = "";
     public List<TuneResult> Results = new List<TuneResult>();
+    // Profiles saved by the user, offered for every TV.
+    public List<Preset> Presets = new List<Preset>();
     // "tv": sound only on the TV, "both": also on this PC, "none": no sound.
     public string SoundMode = "tv";
     // Empty: the default output device.
@@ -64,6 +70,8 @@ public sealed class AppSettings
     public int Screen;
     public bool Cursor = true, AutoConnect, HideToTray = true, KeepAwake = true, AutoResync = true, AutoBitrate = true;
     public string Capture = "auto", Encoder = "auto", Theme = "auto", Fit = "fit";
+    // Colour scheme: "graphite", "ocean" or "amber".
+    public string Look = "graphite";
     public int HttpPort = 8095;
     public List<string> AllowedViewers = new List<string>();
     // Result of the last encoder test and the hardware it was valid for.
@@ -105,6 +113,7 @@ static class Settings
         {
             if (File.Exists(path)) Current = json.Deserialize<AppSettings>(File.ReadAllText(path)) ?? new AppSettings();
             else ImportIni();
+            try { Presets.Upgrade(Current); } catch (Exception e) { Log.Write("settings upgrade: {0}", e.Message); }
         }
         catch (Exception e)
         {
@@ -120,8 +129,11 @@ static class Settings
         {
             try
             {
+                // The window may change a list while a session thread saves; the copy is taken again after a short wait.
+                string text;
+                try { text = json.Serialize(Current); } catch (InvalidOperationException) { System.Threading.Thread.Sleep(50); text = json.Serialize(Current); }
                 // Written to a side file first, so that an interrupted write cannot damage the settings.
-                File.WriteAllText(path + ".new", Pretty(json.Serialize(Current)), new UTF8Encoding(false));
+                File.WriteAllText(path + ".new", Pretty(text), new UTF8Encoding(false));
                 if (File.Exists(path)) File.Replace(path + ".new", path, null); else File.Move(path + ".new", path);
             }
             catch (Exception e) { Log.Write("settings not saved: {0}", e.Message); }

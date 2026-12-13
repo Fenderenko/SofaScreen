@@ -28,7 +28,7 @@ sealed partial class MainWindow
     public readonly Window View;
     readonly StackPanel body, nav; readonly ScrollViewer scroll; readonly Border applyBar; readonly Ellipse statusDot; readonly TextBlock statusText;
     readonly Forms.NotifyIcon tray; readonly DispatcherTimer timer, saver;
-    readonly string[,] pages = { { "home", "", "Телевізор" }, { "picture", "", "Зображення" }, { "sound", "", "Звук" }, { "delay", "", "Затримка" }, { "tune", "\uE9D9", "Підбір" }, { "app", "", "Програма" }, { "help", "", "Допомога" } };
+    readonly string[,] pages = { { "home", "", "Телевізор" }, { "profiles", "\uE71D", "Профілі" }, { "picture", "", "Зображення" }, { "sound", "", "Звук" }, { "delay", "", "Затримка" }, { "tune", "\uE9D9", "Підбір" }, { "app", "", "Програма" }, { "help", "", "Допомога" } };
     string page = "home";
     bool exiting, trayHintShown;
 
@@ -45,6 +45,12 @@ sealed partial class MainWindow
         statusDot = (Ellipse)View.FindName("StatusDot"); statusText = (TextBlock)View.FindName("StatusText");
         ((Button)View.FindName("ApplyButton")).Click += (s, e) => { if (session != null) Connect(session.Tv); applyBar.Visibility = Visibility.Collapsed; };
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("SofaScreen.ico")) View.Icon = System.Windows.Media.Imaging.BitmapFrame.Create(s, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("SofaScreen.ico"))
+        {
+            // The largest picture of the icon stays sharp when it is scaled down for the side panel.
+            var frames = new System.Windows.Media.Imaging.IconBitmapDecoder(s, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames;
+            ((Image)View.FindName("Logo")).Source = frames.OrderByDescending(f => f.PixelWidth).First();
+        }
         for (int i = 0; i < pages.GetLength(0); i++)
         {
             string id = pages[i, 0]; var b = new RadioButton { Style = Res("Nav"), Tag = pages[i, 1], Content = pages[i, 2], GroupName = "nav", IsChecked = i == 0 };
@@ -72,15 +78,31 @@ sealed partial class MainWindow
 
     static bool SystemIsLight() { try { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) return Convert.ToInt32(k.GetValue("AppsUseLightTheme", 1)) != 0; } catch { return true; } }
 
+    static readonly string[] ColorNames = { "Bg", "Surface", "Line", "Edge", "Text", "Muted", "Accent", "OnAccent", "Tint", "NavBg", "Soft", "Field", "Good", "Warn", "WarnBg", "Bad", "BadBg" };
+
+    // Looks: id, name, note, then the light and the dark colours in the order of ColorNames.
+    public static readonly string[][] Looks =
+    {
+        new[] { "graphite", "Графіт", "Спокійний сірий із синім акцентом",
+            "#F4F6F8 #FFFFFF #DFE4EA #8893A0 #16202A #5A6775 #1F63C9 #FFFFFF #E6EFFC #EBEFF3 #E3E8EE #FFFFFF #1B7A4A #8A5200 #FFF3DC #B3261E #FDECEA",
+            "#111418 #1A1F26 #2A313B #6E7A88 #EEF1F4 #9AA5B1 #5B9DF5 #0A1220 #1B2B40 #0C0F13 #252C36 #14181E #4CC38A #F2B453 #33291A #FF8A80 #3A2022" },
+        new[] { "ocean", "Океан", "Глибокий синьо-зелений із бірюзовим акцентом",
+            "#EFF6F8 #FFFFFF #D3E3EA #7C96A4 #0F2330 #4F6B7B #0D857C #FFFFFF #DDF2EF #E2EEF2 #D9E8EE #FFFFFF #1B7A4A #8A5200 #FFF3DC #B3261E #FDECEA",
+            "#0A141D #10202D #1D3345 #5F7C93 #E6F1F7 #93AEC0 #2EC4B6 #04201D #10363B #071018 #1A3042 #0D1B26 #5BD39A #F4B860 #2F2A1C #FF8F87 #3A1F24" },
+        new[] { "amber", "Бурштин", "Теплий темний із бурштиновим акцентом",
+            "#FAF6F1 #FFFFFF #EADFD2 #9A8B79 #2A2017 #6E5F50 #B85A06 #FFFFFF #FBEBD8 #F3ECE3 #EFE5D9 #FFFFFF #2E7D4F #8A5200 #FFF3DC #B3261E #FDECEA",
+            "#15120E #1F1A15 #342C24 #857766 #F4EEE7 #B2A596 #F0A04B #2A1704 #3A2A18 #100D0A #2C251E #1A1612 #7CCB8A #F2C14E #352A14 #FF8A7A #3D201C" },
+    };
+
     void ApplyTheme()
     {
         bool light = Settings.Current.Theme == "light" || (Settings.Current.Theme != "dark" && SystemIsLight());
-        string[] names = { "Bg", "Surface", "Line", "Edge", "Text", "Muted", "Accent", "OnAccent", "Tint", "NavBg", "Soft", "Field", "Good", "Warn", "WarnBg", "Bad", "BadBg" };
-        string[] colors = light
-            ? new[] { "#F5F7F9", "#FFFFFF", "#DDE3EA", "#8592A0", "#17202B", "#566473", "#1A5FBF", "#FFFFFF", "#EAF1FB", "#E8EDF2", "#DCE3EB", "#FFFFFF", "#1B7A4A", "#8A5200", "#FFF3DC", "#B3261E", "#FDECEA" }
-            : new[] { "#12171D", "#1B222B", "#2D3743", "#768595", "#EDF1F5", "#9DABB9", "#6AA9F5", "#0B1622", "#1D2F45", "#0D1217", "#2A3440", "#141A21", "#5CC48D", "#F0B557", "#33291A", "#FF8A80", "#3A2022" };
-        for (int i = 0; i < names.Length; i++) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])); b.Freeze(); View.Resources[names[i]] = b; }
+        var look = Looks.FirstOrDefault(l => l[0] == Settings.Current.Look) ?? Looks[0];
+        string[] colors = look[light ? 3 : 4].Split(' ');
+        for (int i = 0; i < ColorNames.Length; i++) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])); b.Freeze(); View.Resources[ColorNames[i]] = b; }
         var h = new WindowInteropHelper(View).Handle; int dark = light ? 0 : 1; if (h != IntPtr.Zero) DwmSetWindowAttribute(h, 20, ref dark, 4);
+        // The title bar of Windows 11 takes the colour of the side panel.
+        if (h != IntPtr.Zero) { var c = (Color)ColorConverter.ConvertFromString(colors[9]); int bgr = c.R | (c.G << 8) | (c.B << 16); DwmSetWindowAttribute(h, 35, ref bgr, 4); }
     }
 
     // ------------------------------------------------ shell
@@ -92,9 +114,12 @@ sealed partial class MainWindow
         scroll.ScrollToTop(); Render();
     }
 
+    // Whether the open settings page was built while its TV was showing; the page is rebuilt when that changes.
+    bool builtLive;
+
     void Render()
     {
-        body.Children.Clear();
+        body.Children.Clear(); builtLive = Live(edited);
         switch (page)
         {
             case "picture": PicturePage(); break;
@@ -103,6 +128,7 @@ sealed partial class MainWindow
             case "tune": TunePage(); break;
             case "app": AppPage(); break;
             case "help": HelpPage(); break;
+            case "profiles": ProfilesPage(); break;
             default: HomePage(); break;
         }
     }
@@ -211,6 +237,7 @@ sealed partial class MainWindow
         ApplyDelay();
         Updates.Check(false, error => View.Dispatcher.BeginInvoke(new Action(() => { if (Updates.Available != null && page == "home") { shownKey = ""; Refresh(); } })));
         if (View.IsVisible && page == "tune") RefreshTune();
+        if (View.IsVisible && (page == "picture" || page == "sound" || page == "delay") && Live(edited) != builtLive && Mouse.LeftButton == MouseButtonState.Released) Rebuild();
         if (View.IsVisible && page == "home") { SearchWhenIdle(); Refresh(); UpdateLive(); if (ffmpegText != null && FfmpegSetup.Busy) ffmpegText.Text = FfmpegState(); }
     }
 
@@ -249,13 +276,50 @@ sealed partial class MainWindow
     }
 
     // Title and note on the left, a control on the right.
-    UIElement Row(string title, string note, FrameworkElement control, bool first = false)
+    UIElement Row(string title, string note, FrameworkElement control, bool first = false) { return Row(title, string.IsNullOrEmpty(note) ? null : Text(note, "Note", 13), control, first); }
+
+    UIElement Row(string title, UIElement note, FrameworkElement control, bool first = false)
     {
         var g = new Grid { Margin = new Thickness(0, first ? 0 : 16, 0, 0) }; g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var left = Stack(Text(title), string.IsNullOrEmpty(note) ? null : Text(note, "Note", 13)); left.VerticalAlignment = VerticalAlignment.Center; left.Margin = new Thickness(0, 0, 24, 0);
+        var left = Stack(Text(title), note); left.VerticalAlignment = VerticalAlignment.Center; left.Margin = new Thickness(0, 0, 24, 0);
         g.Children.Add(left); Grid.SetColumn(control, 1); control.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(control);
         System.Windows.Automation.AutomationProperties.SetName(control, title);
         return g;
+    }
+
+    // A line about what is in use: a green dot when it runs now, a grey one when it was used before or is planned.
+    UIElement Status(string text, bool live)
+    {
+        var dot = new Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 8, 0) }; dot.SetResourceReference(Shape.FillProperty, live ? "Good" : "Edge");
+        var t = Text(text, "Note", 13); var g = new Grid { Margin = new Thickness(0, 2, 0, 0) }; g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.Children.Add(dot); Grid.SetColumn(t, 1); g.Children.Add(t); return g;
+    }
+
+    // A note under a row with the state and a short description of what is chosen.
+    UIElement About(string state, bool live, string description) { return Stack(state.Length > 0 ? Status(state, live) : null, description.Length > 0 ? Text(description, "Note", 13, new Thickness(0, 2, 0, 0)) : null); }
+
+    Button IconButton(string glyph, string text, Action click, string style = null)
+    {
+        var b = Button("", click, style); var i = Icon(glyph, style == "Primary" ? "OnAccent" : "Text", 15); i.Margin = new Thickness(0, 0, 8, 0);
+        b.Content = Line(0, i, new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center }); System.Windows.Automation.AutomationProperties.SetName(b, text); return b;
+    }
+
+    // Changes the text of a button made by IconButton, keeping its icon.
+    static void Label(Button b, string text) { var p = b.Content as StackPanel; var t = p == null ? null : p.Children[p.Children.Count - 1] as TextBlock; if (t != null) t.Text = text; else b.Content = text; }
+
+    // A large button with an icon, a title and a short note; tiles of one group share a row.
+    Button Tile(string glyph, string title, string note, Action click)
+    {
+        var g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+        var i = Icon(glyph, "Accent", 20); i.VerticalAlignment = VerticalAlignment.Top; i.Margin = new Thickness(0, 1, 0, 0); g.Children.Add(i);
+        var t = Stack(Text(title), Text(note, "Note", 12.5)); ((TextBlock)t.Children[0]).FontWeight = FontWeights.SemiBold; Grid.SetColumn(t, 1); g.Children.Add(t);
+        var b = Button("", click); b.Content = g; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Padding = new Thickness(14, 12, 14, 12); b.Margin = new Thickness(0, 0, 8, 8);
+        System.Windows.Automation.AutomationProperties.SetName(b, title); return b;
+    }
+
+    static System.Windows.Controls.Primitives.UniformGrid Tiles(int columns, params UIElement[] items)
+    {
+        var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = columns, Margin = new Thickness(0, 4, -8, -8) }; foreach (var i in items) if (i != null) g.Children.Add(i); return g;
     }
 
     CheckBox Toggle(bool on, Action<bool> set) { var c = new CheckBox { IsChecked = on }; c.Click += (s, e) => set(c.IsChecked == true); return c; }
@@ -298,4 +362,15 @@ sealed partial class MainWindow
 
     // Rebuilds the current page after a choice that shows or hides other controls, keeping the scroll position.
     void Rebuild() { double at = scroll.VerticalOffset; Render(); scroll.UpdateLayout(); scroll.ScrollToVerticalOffset(at); }
+
+    // Rebuilding under a dragged slider would end the drag, so the page waits for the mouse button to come up.
+    void RebuildWhenReleased()
+    {
+        string at = page;
+        Action run = () => { if (page == at) Rebuild(); };
+        if (Mouse.LeftButton == MouseButtonState.Released) { View.Dispatcher.BeginInvoke(run, DispatcherPriority.Background); return; }
+        MouseButtonEventHandler up = null;
+        up = (s, e) => { View.PreviewMouseLeftButtonUp -= up; View.Dispatcher.BeginInvoke(run, DispatcherPriority.Background); };
+        View.PreviewMouseLeftButtonUp += up;
+    }
 }

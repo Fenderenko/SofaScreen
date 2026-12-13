@@ -29,7 +29,7 @@ public sealed class TuneResult
     public void ApplyTo(TvProfile tv)
     {
         tv.Quality = "custom"; tv.Height = Height; tv.Fps = Fps; tv.Kbit = Kbit; tv.MaxKbit = 0;
-        tv.Delay = "custom"; tv.DelayMs = DelayMs; tv.TunedLink = Link; tv.TunedTvLink = TvLink;
+        tv.Delay = "custom"; tv.DelayMs = DelayMs; tv.TunedLink = Link; tv.TunedTvLink = TvLink; tv.PresetId = "";
         if (Variant.Length > 0) { tv.GoodVariant = Variant; tv.GoodLength = Length; tv.Confirmed = true; }
     }
 }

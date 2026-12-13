@@ -55,6 +55,12 @@ sealed partial class LiveSession
     public bool SoundHeldBack { get { var p = pipeline; return p != null && p.SoundShiftMs < 0; } }
     public void Tone() { var p = pipeline; if (p != null) p.Tone(); }
     public bool PictureIsStill { get { var p = pipeline; return p != null && p.PictureIsStill; } }
+    // What the running stream uses, for the settings pages: "" when nothing runs.
+    public string EncoderId { get { var p = pipeline; return p == null ? "" : p.EncoderId; } }
+    public string CaptureId { get { var p = pipeline; return p == null ? "" : p.CaptureId; } }
+    public string AudioCodec { get { var p = pipeline; return p == null ? "" : p.Format.Audio; } }
+    // Variant id and length mode of DLNA, or the way of Google Cast ("mkv", "mp4", "hls").
+    public volatile string VariantId = "", LengthMode = "";
 
     // "ok", "nopicture", "nosound" or "stutter".
     public void Answer(string a) { NeedsAnswer = false; answer = a; }
@@ -138,7 +144,7 @@ sealed partial class LiveSession
             if (round % 2 == 0) continue;
             if (!Capture.Next()) { Capture.Reset(); Encoders.Forget(); }
         }
-        return "Не вдалося захопити екран. Спробуйте інший спосіб захоплення: «Зображення» → «Додатково».";
+        return "Не вдалося захопити екран. Спробуйте інший спосіб захоплення: «Зображення» → «Стискання й захоплення екрана».";
     }
 
     // Age of the data a TV gets first. Formats that cannot be shortened later start closer to the live edge.
@@ -172,7 +178,7 @@ sealed partial class LiveSession
         {
             while (at < plan.Count)
             {
-                var a = plan[at]; var format = a.Format(Tv); Step = at + 1; WayText = a.Form.Title;
+                var a = plan[at]; var format = a.Format(Tv); Step = at + 1; WayText = a.Form.Title; VariantId = a.Form.Id; LengthMode = a.Length;
                 Phase = Phase.Trying; delayMs = -1; answer = "";
                 Stage = "Готую зображення і звук"; Hint = at == 0 || worked ? "" : "Телевізор не прийняв попередній формат. Пробую інший: " + a.Form.Title + ".";
                 string bad = Prepare(format, BackMs(a.Form.Container)); if (bad != null) return bad.Length == 0 ? new SessionResult() : SessionResult.Fail(bad);
@@ -364,7 +370,7 @@ sealed partial class LiveSession
     // Loads the stream into the receiver and waits until it plays. bad: a message that ends the session, "" when the user stopped it.
     bool StartCast(CastClient cast, string way, StreamFormat f, out string bad)
     {
-        bool hls = way == "hls"; Phase = Phase.Trying; delayMs = -1; WayText = "Google Cast, " + (hls ? "HLS" : way == "mkv" ? "Matroska" : "MP4");
+        bool hls = way == "hls"; Phase = Phase.Trying; delayMs = -1; WayText = "Google Cast, " + (hls ? "HLS" : way == "mkv" ? "Matroska" : "MP4"); VariantId = way; LengthMode = "";
         bad = Prepare(f, hls ? 4000 : 1000); if (bad != null) return false;
         var o = new Offer { Source = pipeline, Hls = hls, Extension = way, Mime = hls ? "application/x-mpegURL" : way == "mkv" ? "video/x-matroska" : "video/mp4", Length = "chunked", BackMs = 300 };
         offer = o; server.Current = o; Stage = "Чекаю на телевізор"; cast.Load(Url(o), o.Mime, Environment.MachineName, hls);

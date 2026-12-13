@@ -21,6 +21,8 @@ sealed partial class MainWindow
 
     // The page is rebuilt only when something that decides its layout has changed.
     string shownKey = "";
+    // The last measured rate, shown at once when the panel is built again.
+    string rateShown = "";
     TextBlock liveTime, liveDelay, liveRate, liveWarning, stageText, hintText, stepText; ProgressBar liveSound, stepBar; Button shorten, extend, restore, keep;
     long rateBytes; DateTime rateTime; DateTime volumeCheck;
     // Kept between rebuilds, so that a search does not erase what is being typed.
@@ -60,7 +62,7 @@ sealed partial class MainWindow
         if (page != "home") return;
         var s = session; string key;
         if (preparing) key = "preparing";
-        else if (s != null) key = "s" + s.Phase + (next != null) + s.NeedsAnswer + s.Viewer + s.PageUrl + (s.Phase == Phase.Playing ? s.WayText + s.FormatText : "");
+        else if (s != null) key = "s" + s.Phase + (next != null) + s.NeedsAnswer + s.Viewer + s.PageUrl + (s.Phase == Phase.Playing ? s.WayText + s.FormatText + Presets.Active(s.Tv) + s.Tv.PresetId + s.SoundOffsetMs + Settings.Current.SoundMode : "");
         else key = "idle" + searching + (searches > 0) + (last == null ? "" : last.Message) + (needsPermission != null) + string.Join(";", Groups().Select(g => string.Join(",", g.Select(t => t.Id + t.Name + found.ContainsKey(t)))));
         if (key == shownKey) return;
         shownKey = key; double at = scroll.VerticalOffset; Render(); shownKey = key; scroll.UpdateLayout(); scroll.ScrollToVerticalOffset(at); UpdateLive();
@@ -266,23 +268,38 @@ sealed partial class MainWindow
         var ask = ViewerBanner(s); if (ask != null) body.Children.Add(ask);
         if (s.NeedsAnswer)
             body.Children.Add(Banner("Accent", "", Text("Чи бачите картинку й чуєте звук?", "H2"), Text("Відповідь допоможе програмі запам'ятати правильний формат для цього телевізора.", "Note"), Buttons(
-                Button("Так, усе добре", () => Reply(s, "ok"), "Primary"), Button("Немає картинки", () => Reply(s, "nopicture")), Button("Немає звуку", () => Reply(s, "nosound")), Button("Уривається", () => Reply(s, "stutter")))));
+                Button("Так, усе добре", () => Reply(s, "ok"), "Primary"), Button("Немає картинки", () => Reply(s, "nopicture")), Button("Немає звуку", () => Reply(s, "nosound")), Button("Зупиняється", () => Reply(s, "stutter")))));
 
-        liveTime = Text("", "Note"); var stop = Button("Зупинити показ", Disconnect, "Primary"); stop.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(stop, Dock.Right);
-        var icon = Icon("", "Good", 30); icon.Margin = new Thickness(0, 0, 18, 0); var top = new DockPanel(); top.Children.Add(stop); top.Children.Add(icon); top.Children.Add(Stack(Text("Екран на «" + s.Tv.Label + "»", "H2", 19), liveTime));
+        liveTime = Text("", "Note"); var stop = IconButton("", "Зупинити показ", Disconnect, "Primary"); stop.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(stop, Dock.Right);
+        var icon = Icon("", "Good", 30); icon.Margin = new Thickness(0, 0, 18, 0); var top = new DockPanel(); top.Children.Add(stop); top.Children.Add(icon); top.Children.Add(Stack(Text("Екран показується на «" + s.Tv.Label + "»", "H2", 19), liveTime));
         liveWarning = Text("", null, 0, new Thickness(0, 14, 0, 0)); liveWarning.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
         var card = Card(top, liveWarning); card.Padding = new Thickness(22, 22, 22, 22); body.Children.Add(card);
 
-        liveDelay = Text("", null, 20); liveDelay.FontWeight = FontWeights.SemiBold; liveRate = Text("", null, 20); liveRate.FontWeight = FontWeights.SemiBold; liveSound = new ProgressBar { Maximum = 1, Margin = new Thickness(0, 12, 0, 8) };
-        var g = new Grid(); for (int i = 0; i < 3; i++) g.ColumnDefinitions.Add(new ColumnDefinition());
-        var cells = new[] { Stack(Text("Затримка", "Note", 13), liveDelay), Stack(Text("Передавання", "Note", 13), liveRate), Stack(Text("Звук", "Note", 13), liveSound) };
-        for (int i = 0; i < 3; i++) { cells[i].Margin = new Thickness(i == 0 ? 0 : 12, 0, 0, 0); Grid.SetColumn(cells[i], i); g.Children.Add(cells[i]); }
+        // Each measure stands with the controls that change it.
+        liveDelay = Text("", null, 20); liveDelay.FontWeight = FontWeights.SemiBold; liveRate = Text(rateShown, null, 20); liveRate.FontWeight = FontWeights.SemiBold; liveSound = new ProgressBar { Maximum = 1, Margin = new Thickness(0, 12, 0, 10) };
         Action<int> change = ms => { if (s.ChangeDelay(ms)) UpdateLive(); };
-        shorten = Button("Зменшити затримку", () => change(s.DelayMs - 400)); extend = Button("Збільшити затримку", () => change(s.DelayMs + 400));
-        restore = Button("Повернути як було", () => change(s.HomeDelayMs));
-        keep = Button("Запам'ятати затримку", () => { s.Tv.Delay = "custom"; s.Tv.DelayMs = (int)Math.Round(s.DelayMs / 100.0) * 100; s.Tv.TunedLink = ""; s.HomeDelayMs = s.DelayMs; Keep(s.Tv); UpdateLive(); });
-        shorten.ToolTip = "На 0,4 с. Частина показу пропускається"; extend.ToolTip = "На 0,4 с. Останні 0,4 с показу повторяться"; keep.ToolTip = "Використовувати цю затримку й наступного разу";
-        body.Children.Add(Card(g, Text(s.FormatText + ". " + s.WayText + ".", "Note", 13, new Thickness(0, 14, 0, 0)), Buttons(shorten, extend, restore, keep), Buttons(Button("Підібрати найкращі значення", () => { edited = s.Tv; Open("tune"); }), Button("Змінити якість", () => Open("picture")), Button("Виправити звук", () => Open("sound")))));
+        shorten = IconButton("", "Менше", () => change(s.DelayMs - 400)); extend = IconButton("", "Більше", () => change(s.DelayMs + 400));
+        restore = IconButton("", "Повернути", () => change(s.HomeDelayMs), "Link");
+        keep = IconButton("", "Запам'ятати", () => { s.Tv.Delay = "custom"; s.Tv.DelayMs = (int)Math.Round(s.DelayMs / 100.0) * 100; s.Tv.TunedLink = ""; s.Tv.PresetId = ""; s.HomeDelayMs = s.DelayMs; Keep(s.Tv); UpdateLive(); }, "Link");
+        System.Windows.Automation.AutomationProperties.SetName(shorten, "Зменшити затримку"); System.Windows.Automation.AutomationProperties.SetName(extend, "Збільшити затримку"); System.Windows.Automation.AutomationProperties.SetName(keep, "Запам'ятати затримку");
+        shorten.ToolTip = "Зменшити на 0,4 с. Частина показу пропуститься"; extend.ToolTip = "Збільшити на 0,4 с. Останні 0,4 с показу повторяться"; keep.ToolTip = "Використовувати цю затримку й наступного разу";
+        var delayCell = Stack(Text("Затримка", "Note", 13), liveDelay, Line(6, shorten, extend), Line(0, restore, keep)); ((FrameworkElement)delayCell.Children[2]).Margin = new Thickness(0, 10, 0, 4);
+        var rateCell = Stack(Text("Швидкість передавання", "Note", 13), liveRate, Text(s.FormatText, "Note", 12.5, new Thickness(0, 6, 0, 0)), Text(s.WayText, "Note", 12.5));
+        int? offset = s.SoundOffsetMs; bool sound = Settings.Current.SoundMode != "none";
+        var sync = IconButton("", "Перевірити збіг", CheckSync, "Link"); sync.HorizontalAlignment = HorizontalAlignment.Left; sync.Margin = new Thickness(-8, 2, 0, 0); sync.IsEnabled = sound; sync.ToolTip = "Квадрат на екрані спалахує разом із сигналом: так видно, чи звук збігається з картинкою";
+        if (!sound) { liveSound.Visibility = Visibility.Collapsed; sync.Visibility = Visibility.Collapsed; }
+        var soundCell = Stack(Text("Звук", "Note", 13), liveSound, Text(!sound ? "Вимкнено на сторінці «Звук»" : offset.HasValue ? "Зсув звуку: " + (offset > 0 ? "+" : offset < 0 ? "−" : "") + Math.Abs(offset.Value) + " мс" : "", "Note", 12.5), sync);
+        var g = new Grid(); for (int i = 0; i < 3; i++) g.ColumnDefinitions.Add(new ColumnDefinition());
+        var cells = new[] { delayCell, rateCell, soundCell };
+        for (int i = 0; i < 3; i++) { cells[i].Margin = new Thickness(i == 0 ? 0 : 16, 0, 0, 0); Grid.SetColumn(cells[i], i); g.Children.Add(cells[i]); }
+        body.Children.Add(Card(g));
+
+        // The profile and the pages that change the stream.
+        body.Children.Add(Card(Row("Профіль", Presets.Values(s.Tv) + ". Після зміни показ перезапуститься на кілька секунд", QuickProfile(s), true), new Border { Height = 14 },
+                Tiles(4, Tile("", "Зображення", "Якість, формат і стискання", () => { edited = s.Tv; Open("picture"); }),
+                Tile("", "Звук", "Пристрій, формат і збіг з картинкою", () => { edited = s.Tv; Open("sound"); }),
+                Tile("", "Затримка", "Запас, збої й початок показу", () => { edited = s.Tv; Open("delay"); }),
+                Tile("", "Підібрати значення", "Показ перерветься на 2–5 хвилин", () => { edited = s.Tv; Open("tune"); }))));
     }
 
     void Reply(LiveSession s, string a) { s.Answer(a); Refresh(); }
@@ -296,10 +313,10 @@ sealed partial class MainWindow
         if (liveTime == null) return;
         if (playing != null) liveTime.Text = "Триває " + (playing.Elapsed.TotalHours >= 1 ? (int)playing.Elapsed.TotalHours + " год " : "") + playing.Elapsed.Minutes + " хв " + playing.Elapsed.Seconds + " с";
         liveDelay.Text = s.DelayMs > 0 ? "≈ " + Seconds(s.DelayMs) : "Невідома"; bool can = s.DelayAdjustable, moved = can && s.HomeDelayMs > 0 && Math.Abs(s.DelayMs - s.HomeDelayMs) >= 200;
-        shorten.IsEnabled = s.DelayMs > (s.Tv.Kind == "browser" ? 500 : 900); extend.IsEnabled = s.DelayMs < 10000; restore.Content = "Повернути " + Seconds(s.HomeDelayMs);
+        shorten.IsEnabled = s.DelayMs > (s.Tv.Kind == "browser" ? 500 : 900); extend.IsEnabled = s.DelayMs < 10000; Label(restore, "Повернути " + Seconds(s.HomeDelayMs));
         shorten.Visibility = extend.Visibility = can ? Visibility.Visible : Visibility.Collapsed; restore.Visibility = keep.Visibility = moved ? Visibility.Visible : Visibility.Collapsed;
         double seconds = (DateTime.UtcNow - rateTime).TotalSeconds;
-        if (seconds >= 1) { long sent = s.Sent; if (sent >= rateBytes && seconds < 5) liveRate.Text = Math.Round((sent - rateBytes) * 8 / seconds / 1e6) + " Мбіт/с"; rateBytes = sent; rateTime = DateTime.UtcNow; }
+        if (seconds >= 1) { long sent = s.Sent; if (sent >= rateBytes && seconds < 5) liveRate.Text = rateShown = Math.Round((sent - rateBytes) * 8 / seconds / 1e6) + " Мбіт/с"; rateBytes = sent; rateTime = DateTime.UtcNow; }
         double level = s.SoundLevel; liveSound.Value = level <= 0.001 ? 0 : Math.Min(1, 1 + 20 * Math.Log10(level) / 60);
         if ((DateTime.UtcNow - volumeCheck).TotalSeconds > 2)
         {

@@ -104,7 +104,7 @@ static class Capture
     public static readonly string[] All = { "gfxcapture", "ddagrab", "gdigrab" };
     static int skipped;
 
-    public static string Title(string id) { return id == "gfxcapture" ? "Сучасний (Windows Graphics Capture)" : id == "ddagrab" ? "Швидкий (Desktop Duplication)" : "Сумісний (GDI)"; }
+    public static string Title(string id) { return id == "gfxcapture" ? "Сучасний" : id == "ddagrab" ? "Швидкий" : "Сумісний"; }
 
     static int Build()
     {
