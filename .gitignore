@@ -1,0 +1,14 @@
+# Built program and downloaded tools (ffmpeg has its own licence and is downloaded by the program)
+*.exe
+*.zip
+*.part
+ffmpeg-LICENSE.txt
+
+# Personal settings, logs and local backups
+settings.json*
+TVCast.log*
+TVCast.ini
+sound-restore.json
+write-test.tmp
+version1/
+release/
